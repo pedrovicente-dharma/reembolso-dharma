@@ -113,6 +113,18 @@ describe('validarUpload', () => {
     expect(validarUpload(corpoValido({ folderName: '///' })).ok).toBe(false)
   })
 
+  it('rejeita envio sem os campos do reembolso (solicitante, numeração, centro de custo, projeto)', () => {
+    for (const campo of ['solicitante', 'numeracao', 'centroCusto', 'projeto']) {
+      expect(validarUpload(corpoValido({ [campo]: undefined })).ok, `${campo} ausente`).toBe(false)
+      expect(validarUpload(corpoValido({ [campo]: '   ' })).ok, `${campo} em branco`).toBe(false)
+    }
+  })
+
+  it('rejeita valorTotal ausente ou zero', () => {
+    expect(validarUpload(corpoValido({ valorTotal: undefined })).ok).toBe(false)
+    expect(validarUpload(corpoValido({ valorTotal: 0 })).ok).toBe(false)
+  })
+
   it('rejeita valorTotal negativo ou não numérico', () => {
     expect(validarUpload(corpoValido({ valorTotal: -1 })).ok).toBe(false)
     expect(validarUpload(corpoValido({ valorTotal: '50' })).ok).toBe(false)

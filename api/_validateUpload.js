@@ -24,7 +24,7 @@ function sanitizarNome(nome) {
 }
 
 const nome = z.string().transform(sanitizarNome).pipe(z.string().min(1).max(MAX_NOME))
-const textoOpcional = z.string().max(MAX_NOME).optional()
+const textoObrigatorio = (max) => z.string().trim().min(1, 'campo obrigatório').max(max)
 
 const ArquivoSchema = z.object({
   name: nome,
@@ -35,11 +35,13 @@ const ArquivoSchema = z.object({
 const UploadSchema = z.object({
   folderName: nome,
   files: z.array(ArquivoSchema).min(1).max(MAX_ARQUIVOS),
-  solicitante: textoOpcional,
-  numeracao: textoOpcional,
-  valorTotal: z.number().nonnegative().optional(),
-  centroCusto: z.string().max(2000).optional(),
-  projeto: z.string().max(2000).optional(),
+  // O formulário sempre preenche estes campos; exigi-los aqui impede envios vazios
+  // (ex.: chamadas diretas à API que geravam pasta no Drive e alerta de R$ 0,00).
+  solicitante: textoObrigatorio(MAX_NOME),
+  numeracao: textoObrigatorio(MAX_NOME),
+  valorTotal: z.number().positive('valor deve ser maior que zero'),
+  centroCusto: textoObrigatorio(2000),
+  projeto: textoObrigatorio(2000),
 })
 
 function temAssinatura(buffer, mimeType) {
