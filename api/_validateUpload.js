@@ -24,7 +24,11 @@ function sanitizarNome(nome) {
 }
 
 const nome = z.string().transform(sanitizarNome).pipe(z.string().min(1).max(MAX_NOME))
-const textoOpcional = z.string().max(MAX_NOME).optional()
+const texto = z.string().trim().min(1).max(MAX_NOME)
+
+// Formato gerado pelo formulário (src/utils/gerarNumeracao.ts): "ND - dd-mm-aaaa - descrição".
+// Envios fora desse padrão não vieram do formulário.
+const NUMERACAO = /^ND - \d{2}-\d{2}-\d{4} - \S.*$/
 
 const ArquivoSchema = z.object({
   name: nome,
@@ -35,11 +39,11 @@ const ArquivoSchema = z.object({
 const UploadSchema = z.object({
   folderName: nome,
   files: z.array(ArquivoSchema).min(1).max(MAX_ARQUIVOS),
-  solicitante: textoOpcional,
-  numeracao: textoOpcional,
-  valorTotal: z.number().nonnegative().optional(),
-  centroCusto: z.string().max(2000).optional(),
-  projeto: z.string().max(2000).optional(),
+  solicitante: texto,
+  numeracao: z.string().max(MAX_NOME).regex(NUMERACAO, 'numeracao fora do padrão da nota de débito'),
+  valorTotal: z.number().positive(),
+  centroCusto: z.string().trim().min(1).max(2000),
+  projeto: z.string().trim().min(1).max(2000),
 })
 
 function temAssinatura(buffer, mimeType) {

@@ -11,6 +11,7 @@ vi.mock('googleapis', () => ({
 
 const { default: handler } = await import('./upload.js')
 const { validarUpload, escaparSlack, MAX_ARQUIVOS } = await import('./_validateUpload.js')
+const { limparLimite } = await import('./_protecao.js')
 
 const b64 = (bytes) => Buffer.from(bytes).toString('base64')
 const PDF = b64([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31])
@@ -40,9 +41,11 @@ function mockRes() {
   return res
 }
 
-async function chamar(body, method = 'POST') {
+const HEADERS_OK = { origin: 'https://reembolso-dharma.vercel.app', host: 'reembolso-dharma.vercel.app' }
+
+async function chamar(body, method = 'POST', headers = HEADERS_OK) {
   const res = mockRes()
-  await handler({ method, body }, res)
+  await handler({ method, body, headers }, res)
   return res
 }
 
@@ -113,9 +116,23 @@ describe('validarUpload', () => {
     expect(validarUpload(corpoValido({ folderName: '///' })).ok).toBe(false)
   })
 
-  it('rejeita valorTotal negativo ou não numérico', () => {
+  it('rejeita valorTotal zero, negativo ou não numérico', () => {
+    expect(validarUpload(corpoValido({ valorTotal: 0 })).ok).toBe(false)
     expect(validarUpload(corpoValido({ valorTotal: -1 })).ok).toBe(false)
     expect(validarUpload(corpoValido({ valorTotal: '50' })).ok).toBe(false)
+  })
+})
+
+describe('campos obrigatórios do formulário', () => {
+  it.each([
+    ['numeracao', 'recheck-20261209'],
+    ['numeracao', undefined],
+    ['solicitante', ''],
+    ['solicitante', undefined],
+    ['centroCusto', undefined],
+    ['projeto', '   '],
+  ])('rejeita %s = %s', (campo, valor) => {
+    expect(validarUpload(corpoValido({ [campo]: valor })).ok).toBe(false)
   })
 })
 
@@ -129,6 +146,7 @@ describe('escaparSlack', () => {
 describe('POST /api/upload', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    limparLimite()
     for (const [k, v] of Object.entries(ENV)) vi.stubEnv(k, v)
     vi.stubEnv('SLACK_WEBHOOK_URL', '')
     filesCreate.mockResolvedValue({ data: { id: 'nova-pasta' } })
@@ -142,6 +160,26 @@ describe('POST /api/upload', () => {
 
   it('retorna 405 para métodos diferentes de POST', async () => {
     expect((await chamar(undefined, 'GET')).statusCode).toBe(405)
+  })
+
+  it('retorna 403 quando a origem não é o próprio site', async () => {
+    for (const headers of [{}, { origin: 'https://evil.example', host: 'reembolso-dharma.vercel.app' }]) {
+      const res = await chamar(corpoValido(), 'POST', headers)
+      expect(res.statusCode).toBe(403)
+    }
+    expect(filesCreate).not.toHaveBeenCalled()
+  })
+
+  it('aceita origem localhost no desenvolvimento', async () => {
+    const res = await chamar(corpoValido(), 'POST', { origin: 'http://localhost:5173', host: 'localhost:3000' })
+    expect(res.statusCode).toBe(200)
+  })
+
+  it('retorna 429 após exceder o limite de envios por IP', async () => {
+    for (let i = 0; i < 5; i++) expect((await chamar(corpoValido())).statusCode).toBe(200)
+    const res = await chamar(corpoValido())
+    expect(res.statusCode).toBe(429)
+    expect(filesCreate).toHaveBeenCalledTimes(15)
   })
 
   it('retorna 500 com mensagem clara quando falta variável de ambiente', async () => {
