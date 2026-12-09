@@ -1,6 +1,7 @@
 import { google } from 'googleapis'
 import { Readable } from 'stream'
 import { validarUpload, escaparSlack } from './_validateUpload.js'
+import { excedeuLimite, ipDoCliente, origemPermitida } from './_protecao.js'
 
 export const config = {
   api: {
@@ -61,6 +62,14 @@ async function notifySlack({ solicitante, numeracao, valorTotal, centroCusto, pr
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Método não permitido' })
+  }
+
+  if (!origemPermitida(req)) {
+    return res.status(403).json({ error: 'Origem não permitida' })
+  }
+
+  if (excedeuLimite(ipDoCliente(req))) {
+    return res.status(429).json({ error: 'Muitos envios em pouco tempo. Aguarde alguns minutos e tente de novo.' })
   }
 
   const faltando = ENV_OBRIGATORIAS.filter((nome) => !process.env[nome]?.trim())

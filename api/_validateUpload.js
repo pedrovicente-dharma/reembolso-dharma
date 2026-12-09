@@ -26,6 +26,10 @@ function sanitizarNome(nome) {
 const nome = z.string().transform(sanitizarNome).pipe(z.string().min(1).max(MAX_NOME))
 const textoObrigatorio = (max) => z.string().trim().min(1, 'campo obrigatório').max(max)
 
+// Formato gerado pelo formulário (src/utils/gerarNumeracao.ts): "ND - dd-mm-aaaa - descrição".
+// Envios fora desse padrão não vieram do formulário.
+const NUMERACAO = /^ND - \d{2}-\d{2}-\d{4} - \S.*$/
+
 const ArquivoSchema = z.object({
   name: nome,
   mimeType: z.enum(Object.keys(ASSINATURAS)),
@@ -38,7 +42,7 @@ const UploadSchema = z.object({
   // O formulário sempre preenche estes campos; exigi-los aqui impede envios vazios
   // (ex.: chamadas diretas à API que geravam pasta no Drive e alerta de R$ 0,00).
   solicitante: textoObrigatorio(MAX_NOME),
-  numeracao: textoObrigatorio(MAX_NOME),
+  numeracao: textoObrigatorio(MAX_NOME).regex(NUMERACAO, 'numeracao fora do padrão da nota de débito'),
   valorTotal: z.number().positive('valor deve ser maior que zero'),
   centroCusto: textoObrigatorio(2000),
   projeto: textoObrigatorio(2000),
