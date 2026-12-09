@@ -116,23 +116,34 @@ describe('validarUpload', () => {
     expect(validarUpload(corpoValido({ folderName: '///' })).ok).toBe(false)
   })
 
-  it('rejeita valorTotal zero, negativo ou não numérico', () => {
+  it('rejeita envio sem os campos do reembolso (solicitante, numeração, centro de custo, projeto)', () => {
+    for (const campo of ['solicitante', 'numeracao', 'centroCusto', 'projeto']) {
+      expect(validarUpload(corpoValido({ [campo]: undefined })).ok, `${campo} ausente`).toBe(false)
+      expect(validarUpload(corpoValido({ [campo]: '   ' })).ok, `${campo} em branco`).toBe(false)
+    }
+  })
+
+  it('rejeita valorTotal ausente ou zero', () => {
+    expect(validarUpload(corpoValido({ valorTotal: undefined })).ok).toBe(false)
     expect(validarUpload(corpoValido({ valorTotal: 0 })).ok).toBe(false)
+  })
+
+  it('rejeita valorTotal negativo ou não numérico', () => {
     expect(validarUpload(corpoValido({ valorTotal: -1 })).ok).toBe(false)
     expect(validarUpload(corpoValido({ valorTotal: '50' })).ok).toBe(false)
   })
 })
 
-describe('campos obrigatórios do formulário', () => {
-  it.each([
-    ['numeracao', 'recheck-20261209'],
-    ['numeracao', undefined],
-    ['solicitante', ''],
-    ['solicitante', undefined],
-    ['centroCusto', undefined],
-    ['projeto', '   '],
-  ])('rejeita %s = %s', (campo, valor) => {
-    expect(validarUpload(corpoValido({ [campo]: valor })).ok).toBe(false)
+describe('formato da numeração', () => {
+  it.each(['recheck-20261209', 'ND - 9-12-2026 - x', 'ND - 09-12-2026 - ', 'nd - 09-12-2026 - x'])(
+    'rejeita numeracao fora do padrão: %s',
+    (valor) => {
+      expect(validarUpload(corpoValido({ numeracao: valor })).ok).toBe(false)
+    },
+  )
+
+  it('aceita o formato gerado pelo formulário', () => {
+    expect(validarUpload(corpoValido({ numeracao: 'ND - 09-12-2026 - Reembolso de almoço' })).ok).toBe(true)
   })
 })
 
